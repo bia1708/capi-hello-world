@@ -1,0 +1,117 @@
+name: alif-build
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      flash:
+        description: "Flash the resulting images to the connected DK-E8"
+        type: boolean
+        default: false
+      seuart_device:
+        description: "SE UART device path on the self-hosted runner"
+        type: string
+        default: "/dev/ttyACM0"
+      seuart_baud:
+        description: "SE UART baud (DK-E8: 57600, DK-E7: 55000)"
+        type: string
+        default: "57600"
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - preset: dk-e8-rtss-hp
+            build_dir: build-alif/rtss_hp
+          - preset: dk-e8-rtss-he
+            build_dir: build-alif/rtss_he
+    steps:
+      - name: Checkout app
+        uses: actions/checkout@v4
+        with:
+          path: capi-hello-world
+
+      - name: Install arm-none-eabi-gcc
+        uses: carlosperate/arm-none-eabi-gcc-action@v1
+        with:
+          release: '13.2.Rel1'
+
+      - name: Install build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build python3
+          cmake --version
+          ninja --version
+          arm-none-eabi-gcc --version | head -1
+
+      - name: Clone CAPI dependencies
+        working-directory: ${{ github.workspace }}
+        run: |
+          git clone --depth 1 https://github.com/analogdevicesinc/capi.git
+          git clone --depth 1 https://github.com/alifsemi/alif_ensemble-cmsis-dfp.git
+          git clone --depth 1 https://github.com/ARM-software/CMSIS_6.git
+
+      - name: Configure
+        working-directory: capi-hello-world
+        env:
+          CAPI_WORKSPACE: ${{ github.workspace }}
+          CAPI_DIR: ${{ github.workspace }}/capi
+          ALIF_CMSIS_DFP_PATH: ${{ github.workspace }}/alif_ensemble-cmsis-dfp
+          CMSIS_6_PATH: ${{ github.workspace }}/CMSIS_6
+        run: cmake --preset ${{ matrix.preset }}
+
+      - name: Build
+        working-directory: capi-hello-world
+        run: cmake --build ${{ matrix.build_dir }}
+
+      - name: Stage artifact
+        run: |
+          mkdir -p artifact
+          cp capi-hello-world/${{ matrix.build_dir }}/hello_capi.bin artifact/
+          cp capi-hello-world/${{ matrix.build_dir }}/hello_capi.elf artifact/
+
+      - name: Upload firmware
+        uses: actions/upload-artifact@v4
+        with:
+          name: hello_capi-${{ matrix.preset }}
+          path: artifact/
+
+  flash:
+    needs: build
+    if: github.event_name == 'workflow_dispatch' && inputs.flash
+    runs-on: [self-hosted, alif-dk-e8]
+    steps:
+      - name: Download HP image
+        uses: actions/download-artifact@v4
+        with:
+          name: hello_capi-dk-e8-rtss-hp
+          path: images/rtss_hp
+
+      - name: Download HE image
+        uses: actions/download-artifact@v4
+        with:
+          name: hello_capi-dk-e8-rtss-he
+          path: images/rtss_he
+
+      - name: Clone capi-alif (flash scripts only)
+        run: git clone --depth 1 https://github.com/analogdevicesinc/capi-alif.git
+
+      - name: Install pyserial
+        run: python3 -m pip install --user pyserial
+
+      - name: Flash
+        env:
+          ALIF_SETOOLS_PATH: ${{ env.ALIF_SETOOLS_PATH }}
+        run: |
+          : "${ALIF_SETOOLS_PATH:?set ALIF_SETOOLS_PATH on the runner}"
+          python3 capi-alif/sdk/tools/alif_flash_multicore.py \
+              --setools-dir  "$ALIF_SETOOLS_PATH" \
+              --bridge-script capi-alif/sdk/tools/alif_seuart_bridge.py \
+              --device       "${{ inputs.seuart_device }}" \
+              --baud         "${{ inputs.seuart_baud }}" \
+              --rtss-hp      images/rtss_hp/hello_capi.bin \
+              --rtss-he      images/rtss_he/hello_capi.bin
