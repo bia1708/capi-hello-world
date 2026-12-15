@@ -1,0 +1,3 @@
+targets:
+  dk-e8-rtss-hp: targets/dk-e8-rtss-hp/sdk.yml
+  dk-e8-rtss-he: targets/dk-e8-rtss-he/sdk.yml

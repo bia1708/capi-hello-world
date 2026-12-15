@@ -1,6 +1,15 @@
 build/
 build-*/
 capi.lock.yml
+
+# cim workspace artifacts (only if someone initializes a workspace in-tree)
+/.workspace
+/.cim/
+/Makefile
+/toolchains/
+/capi/
+/alif_ensemble-cmsis-dfp/
+/CMSIS_6/
 *.o
 *.d
 *.a

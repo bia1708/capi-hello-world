@@ -1,0 +1,53 @@
+name: alif-build-cim
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: dk-e8-rtss-hp
+            build_dir: build-alif/rtss_hp
+          - target: dk-e8-rtss-he
+            build_dir: build-alif/rtss_he
+    steps:
+      - name: Checkout manifest
+        uses: actions/checkout@v4
+
+      - name: Install cim
+        run: |
+          curl -fsSL https://analogdevicesinc.github.io/cim/install.sh | sh
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      - name: Install OS dependencies
+        run: sudo apt-get update && sudo apt-get install -y cmake ninja-build python3 python3-venv git
+
+      - name: Initialize workspace
+        run: cim init --source . --target ${{ matrix.target }} --workspace "$HOME/ws"
+
+      - name: Install toolchains
+        run: cd "$HOME/ws" && cim install toolchains
+
+      - name: Generate Makefile
+        run: cd "$HOME/ws" && cim makefile
+
+      - name: Build
+        run: cd "$HOME/ws" && make sdk-build
+
+      - name: Stage artifact
+        run: |
+          mkdir -p artifact
+          cp "$HOME/ws/capi-hello-world/${{ matrix.build_dir }}/hello_capi.bin" artifact/
+          cp "$HOME/ws/capi-hello-world/${{ matrix.build_dir }}/hello_capi.elf" artifact/
+
+      - name: Upload firmware
+        uses: actions/upload-artifact@v4
+        with:
+          name: hello_capi-${{ matrix.target }}-cim
+          path: artifact/

@@ -1,0 +1,46 @@
+toolchains:
+  - name: arm-gnu-toolchain-13.2.Rel1-x86_64-arm-none-eabi.tar.xz
+    url: https://developer.arm.com/-/media/Files/downloads/gnu/13.2.rel1/binrel/
+    destination: toolchains/arm-none-eabi
+    strip_components: 1
+    os: linux
+    arch: x86_64
+
+envsetup:
+  - '@echo "Workspace: ${{ WORKSPACE }}"'
+
+build:
+  commands: |
+    cd capi-hello-world && \
+      env CAPI_WORKSPACE="${{ WORKSPACE }}" \
+          CAPI_DIR="${{ WORKSPACE }}/capi" \
+          ALIF_CMSIS_DFP_PATH="${{ WORKSPACE }}/alif_ensemble-cmsis-dfp" \
+          CMSIS_6_PATH="${{ WORKSPACE }}/CMSIS_6" \
+          PATH="${{ WORKSPACE }}/toolchains/arm-none-eabi/bin:$$PATH" \
+          cmake --preset dk-e8-rtss-he
+    cd capi-hello-world && \
+      env PATH="${{ WORKSPACE }}/toolchains/arm-none-eabi/bin:$$PATH" \
+          cmake --build build-alif/rtss_he
+
+test:
+  - '@echo "build-only PoC, no tests defined"'
+
+clean:
+  - rm -rf capi-hello-world/build-alif
+
+flash:
+  - '@echo "flash target requires self-hosted runner with DK-E8; not run in CI"'
+
+gits:
+  - name: capi-hello-world
+    url: https://github.com/bia1708/capi-hello-world.git
+    commit: main
+  - name: capi
+    url: https://github.com/analogdevicesinc/capi.git
+    commit: main
+  - name: alif_ensemble-cmsis-dfp
+    url: https://github.com/alifsemi/alif_ensemble-cmsis-dfp.git
+    commit: main
+  - name: CMSIS_6
+    url: https://github.com/ARM-software/CMSIS_6.git
+    commit: main
